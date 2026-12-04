@@ -4,12 +4,59 @@
   var KEY='tpd_analytics_consent_v1', ID='G-XZMNVJH2XX', loaded=false;
   function preference(){try{return localStorage.getItem(KEY);}catch(e){return null;}}
   function save(value){try{localStorage.setItem(KEY,value);}catch(e){}}
+
+  // Allowlisted attribution only: never transmit raw referrer, query strings or form values.
+  function provider(host){
+    host=String(host||'').toLowerCase().replace(/\.$/,'');
+    var domains=[['chatgpt.com','chatgpt'],['chat.openai.com','chatgpt'],['gemini.google.com','gemini'],['perplexity.ai','perplexity'],['copilot.microsoft.com','copilot'],['claude.ai','claude'],['grok.com','grok']];
+    for(var i=0;i<domains.length;i++){var d=domains[i][0];if(host===d||host.endsWith('.'+d))return domains[i][1];}
+    return null;
+  }
+  function attribution(){
+    try{
+      var ref=document.referrer?new URL(document.referrer):null;
+      var p=ref&&provider(ref.hostname);
+      if(p)return {provider:p,evidence:'referrer'};
+      var tag=new URL(location.href).searchParams.get('utm_source');
+      var allowed=['chatgpt','gemini','perplexity','copilot','claude','grok'];
+      if(allowed.indexOf(String(tag).toLowerCase())>=0)return {provider:tag.toLowerCase(),evidence:'utm'};
+      if(tag&&provider(tag))return {provider:provider(tag),evidence:'utm'};
+    }catch(e){}
+    return null;
+  }
+  function safeReferrer(){try{var u=new URL(document.referrer);return /^https?:$/.test(u.protocol)?u.origin+'/':'';}catch(e){return '';}}
+  function safePath(){var p=location.pathname;return /^\/(?:[a-z0-9-]+\.html)?$/.test(p)?p:'/other';}
+  function topic(){var p=safePath();return /probate|inherited|executor|heirs|deceased/.test(p)?'probate':/divorce|spouse|marital/.test(p)?'divorce':'general';}
+  function intent(href){
+    try{var u=new URL(href,location.origin);
+      if(u.protocol==='tel:')return 'phone';
+      if(u.protocol==='mailto:')return 'email';
+      if(u.protocol!=='https:'&&u.protocol!=='http:')return null;
+      if(u.hostname==='form.jotform.com'&&u.pathname==='/262867538347068')return 'assessment';
+      if(u.hostname==='form.jotform.com'&&u.pathname==='/263069151145050')return 'attorney_referral';
+      if(u.hostname==='calendly.com'&&u.pathname.replace(/\/$/,'')==='/lisaconroe/30min')return 'appointment';
+      if(u.origin===location.origin&&u.pathname==='/attorney-referral-portal.html')return 'attorney_portal';
+    }catch(e){}return null;
+  }
+  function startMeasurement(){
+    var a=attribution();
+    if(a)window.gtag('event','ai_referral_landing',{ai_provider:a.provider,attribution_evidence:a.evidence,content_topic:topic(),page_path:safePath()});
+    document.addEventListener('click',function(e){
+      if(!loaded||preference()==='rejected')return;
+      var link=e.target.closest&&e.target.closest('a[href]');if(!link)return;
+      var action=intent(link.getAttribute('href'));if(!action)return;
+      var payload={intent_type:action,content_topic:topic(),page_path:safePath()};
+      if(a){payload.ai_provider=a.provider;payload.attribution_evidence=a.evidence;}
+      window.gtag('event','tpd_lead_intent',payload);
+    });
+  }
   function startAnalytics(){
     if(loaded)return;loaded=true;
     window.dataLayer=window.dataLayer||[];
     window.gtag=function(){window.dataLayer.push(arguments);};
     window.gtag('js',new Date());
-    window.gtag('config',ID,{anonymize_ip:true});
+    window.gtag('config',ID,{anonymize_ip:true,page_location:location.origin+safePath(),page_referrer:safeReferrer()});
+    startMeasurement();
     var s=document.createElement('script');s.async=true;
     s.src='https://www.googletagmanager.com/gtag/js?id='+encodeURIComponent(ID);
     document.head.appendChild(s);
