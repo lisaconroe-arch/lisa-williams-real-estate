@@ -24,6 +24,7 @@
     }catch(e){}
     return null;
   }
+  function safeReferrer(){try{var u=new URL(document.referrer);return /^https?:$/.test(u.protocol)?u.origin+'/':'';}catch(e){return '';}}
   function safePath(){var p=location.pathname;return /^\/(?:[a-z0-9-]+\.html)?$/.test(p)?p:'/other';}
   function topic(){var p=safePath();return /probate|inherited|executor|heirs|deceased/.test(p)?'probate':/divorce|spouse|marital/.test(p)?'divorce':'general';}
   function intent(href){
@@ -54,7 +55,7 @@
     window.dataLayer=window.dataLayer||[];
     window.gtag=function(){window.dataLayer.push(arguments);};
     window.gtag('js',new Date());
-    window.gtag('config',ID,{anonymize_ip:true,page_location:location.origin+safePath(),page_referrer:''});
+    window.gtag('config',ID,{anonymize_ip:true,page_location:location.origin+safePath(),page_referrer:safeReferrer()});
     startMeasurement();
     var s=document.createElement('script');s.async=true;
     s.src='https://www.googletagmanager.com/gtag/js?id='+encodeURIComponent(ID);
